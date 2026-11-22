@@ -1,0 +1,41 @@
+# Project rules
+
+Claude Code loads this file at the start of every session. One line per rule. Keep it under
+8,000 characters (`npx team-of-13 check 1` measures it): detail goes in `memory/` and the
+reasons behind choices go in `DECISIONS.md`.
+
+## Start of session
+
+- Read `memory/MEMORY.md` and the newest entries in `DECISIONS.md` before you start work.
+
+## Rules
+
+- Never commit a secret: no API keys, tokens, private keys or `.env` files. Hook: `block-secrets.mjs`
+- Commits carry no AI attribution: no co-author trailer, session link or "generated with" line naming an AI tool. Hook: `block-ai-attribution.mjs`
+- The files under "Protected files" are edited by a person, never by the agent. Hook: `protect-files.mjs`
+- Commit finished work before you stop, by path, with a message that says why. Hook: `stop-uncommitted.mjs` (warns, never blocks)
+- Run the tests before you say something works and say which ones ran.
+- Ask before anything that costs money, sends something outside this repo, or can't be undone.
+- When I correct you, save the correction in `memory/` and add a line for it to `memory/MEMORY.md`.
+- Every product or architecture decision gets an entry at the top of `DECISIONS.md`.
+
+## Which rules are enforced
+
+A rule that ends in `Hook:` is enforced by that file in `.claude/hooks/`, registered in
+`.claude/settings.json`. The hook runs on every matching tool call, whether or not the agent
+remembers the rule. Every other rule holds only while the agent remembers it. Agents forget
+rules once they scroll out of context. When a remembered rule gets broken twice, write a hook
+for it.
+
+## Protected files
+
+The rules and the hooks are on this list, so the agent can't edit its own guardrails away.
+
+- `CLAUDE.md`
+- `AGENTS.md`
+- `.claude/settings.json`
+- `.claude/hooks/**`
+- `.codex/hooks.json`
+- `.git/hooks/**`
+- `.env`
+- `.env.local`

@@ -1,0 +1,9 @@
+# Agent rules
+
+Codex reads this file at the start of every session. The rules for this repo live in one place,
+`CLAUDE.md`, so both agents follow the same list. Read `CLAUDE.md` now and follow every rule in
+it, then read `memory/MEMORY.md` and the newest entries in `DECISIONS.md`.
+
+The hooks those rules name are registered for Codex in `.codex/hooks.json` and run the same
+scripts in `.claude/hooks/`. Codex asks you to review and trust project hooks before it runs
+them: run `/hooks` in Codex once to do that.

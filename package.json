@@ -1,0 +1,41 @@
+{
+  "name": "team-of-13",
+  "version": "0.2.0",
+  "description": "Free starter kit and checker for running Claude Code or Codex as a team of 13 roles. Role 1: the rules, memory and hooks that keep a coding agent on your rules.",
+  "type": "module",
+  "bin": {
+    "team-of-13": "./bin/team-of-13.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "coding-agent",
+    "hooks",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "starter-kit"
+  ],
+  "author": "Brooke J. Lacey (https://brookejlacey.com)",
+  "homepage": "https://github.com/brookejlacey/team-of-13#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/brookejlacey/team-of-13.git"
+  },
+  "bugs": {
+    "url": "https://github.com/brookejlacey/team-of-13/issues"
+  },
+  "license": "MIT"
+}
