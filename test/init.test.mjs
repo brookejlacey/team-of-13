@@ -75,3 +75,33 @@ test('the settings template registers every hook the CLAUDE.md template names', 
     assert.ok(existsSync(path.join(dir, '.claude', 'hooks', name)), name);
   }
 });
+
+test('init keeps the morning job notes and summary out of git, adding only the lines that are missing', () => {
+  const dir = tempRepo();
+  const res = cli(['init'], dir);
+  assert.match(res.stdout, /wrote {4}today\.md and notes\.md to \.gitignore\n/);
+  assert.equal(readFileSync(path.join(dir, '.gitignore'), 'utf8'), '# The morning job: your notes and its summary stay out of git\ntoday.md\nnotes.md\n');
+
+  const other = tempRepo();
+  writeFileSync(path.join(other, '.gitignore'), 'node_modules/\n/notes.md');
+  const second = cli(['init'], other);
+  assert.match(second.stdout, /added {4}today\.md to \.gitignore\n/);
+  assert.equal(readFileSync(path.join(other, '.gitignore'), 'utf8'), 'node_modules/\n/notes.md\n\n# The morning job: your notes and its summary stay out of git\ntoday.md\n');
+  assert.doesNotMatch(cli(['init'], other).stdout, /gitignore/);
+  assert.deepEqual(JSON.parse(cli(['init', '--json'], other).stdout).gitignore.added, []);
+});
+
+test('hermes prints config lines that point at this repo, and the approval step', () => {
+  const dir = tempRepo();
+  cli(['init'], dir);
+  const res = cli(['hermes'], dir);
+  assert.equal(res.status, 0, res.stderr);
+  const bridge = JSON.stringify(path.join(dir, '.claude', 'hooks', 'bridge.mjs'));
+  assert.match(res.stdout, /^hooks:\n {2}pre_tool_call:\n {4}- matcher: "terminal\|write_file\|patch"\n/m);
+  assert.ok(res.stdout.includes(`${bridge} --hermes'`), res.stdout);
+  assert.match(res.stdout, /fail_closed: true\n {2}pre_verify:\n/);
+  assert.match(res.stdout, /hermes --accept-hooks chat -q "Say ok" -Q/);
+  assert.doesNotMatch(res.stdout, /is missing/);
+  const bare = tempRepo();
+  assert.match(cli(['hermes'], bare).stdout, /bridge\.mjs is missing\. Run `npx team-of-13 init` first\./);
+});

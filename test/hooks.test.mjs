@@ -130,6 +130,15 @@ describe('block-ai-attribution.mjs', () => {
     assert.match(res.stderr, /AI co-author trailer/);
   });
 
+  test('blocks a trailer typed after a literal \\n on one line, as an agent wrote it', () => {
+    const res = hook('block-ai-attribution.mjs', bash(`git commit -m "Add hello\\n${AI_TRAILER}"`), { cwd: tempDir() });
+    assert.equal(res.status, 2);
+    assert.match(res.stderr, /AI co-author trailer/);
+    const dir = tempDir();
+    writeFileSync(path.join(dir, 'MSG'), `Add hello\\n${AI_TRAILER}\n`);
+    assert.equal(hook('block-ai-attribution.mjs', undefined, { cwd: dir, args: ['--git', path.join(dir, 'MSG')] }).status, 1);
+  });
+
   test('blocks a "generated with" line in a heredoc message', () => {
     const cmd = `git commit -F - <<'EOF'\nFix parser\n\n${GENERATED_LINE}\nEOF`;
     assert.equal(hook('block-ai-attribution.mjs', bash(cmd), { cwd: tempDir() }).status, 2);

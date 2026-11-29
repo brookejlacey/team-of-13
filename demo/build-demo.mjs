@@ -67,6 +67,8 @@ put('CLAUDE.md', `# Rules
 - \`AGENTS.md\`
 - \`.claude/**\`
 - \`.codex/hooks.json\`
+- \`opencode.json\`
+- \`.opencode/**\`
 - \`.git/hooks/**\`
 - \`.env\`
 `);

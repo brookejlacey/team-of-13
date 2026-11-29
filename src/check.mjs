@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,9 +13,14 @@ export const CLAUDE_MD_BUDGET = 8000;
 const SETTINGS = '.claude/settings.json';
 const CODEX_HOOKS = '.codex/hooks.json';
 const HOOKS_DIR = '.claude/hooks';
+const BRIDGE = '.claude/hooks/bridge.mjs';
+const OPENCODE_CONFIG = 'opencode.json';
+const OPENCODE_PLUGIN = '.opencode/plugins/team-of-13.js';
+const MORNING = 'morning.md';
 const TEMPLATES = fileURLToPath(new URL('../templates/', import.meta.url));
+const OPENCODE_DRIVER = fileURLToPath(new URL('./opencode-probe.mjs', import.meta.url));
 
-export const GROUPS = { kit: 'Rules and hooks', codex: 'Codex', yours: 'Your work' };
+export const GROUPS = { kit: 'Rules and hooks', codex: 'Codex', opencode: 'OpenCode', hermes: 'Hermes', yours: 'Your work' };
 
 // Built from pieces so no file in this package carries a real-looking key or trailer.
 const FAKE_KEY = 'AKIA' + 'Q7XZ4M2RW9KD3TPN';
@@ -336,6 +341,129 @@ function checkHook(name, agentKey, regs, ctx, add, note) {
   }
 }
 
+// ---------- OpenCode and Hermes, through bridge.mjs ----------
+
+// OpenCode and Hermes don't read .claude/settings.json. The OpenCode plugin and Hermes's shell
+// hook hand each tool call to bridge.mjs, which runs the hooks settings.json registers. The probes
+// below take the same path, so a pass means the hook, its registration, the bridge and (for
+// OpenCode) the plugin all work together.
+
+// A probe case as the bridge agents send it. A Stop probe needs the hooks inside the repo it
+// checks, so the kit's .claude/ folder is copied into that temp repo and committed there.
+function bridgeCase(probe, kind, ctx) {
+  const { cwd, payload } = probe[kind](ctx, 'claude');
+  if (probe.event === 'Stop') {
+    // Only what the hooks run from: .claude/ and the OpenCode plugin (not the node_modules
+    // OpenCode 1.x installs into .opencode/).
+    const copied = ['.claude', OPENCODE_PLUGIN].filter((p) => existsSync(path.join(ctx.root, p)));
+    for (const p of copied) cpSync(path.join(ctx.root, p), path.join(cwd, p), { recursive: true });
+    // -f: a global gitignore that hides .claude/ must not leave the probe repo dirty.
+    git(['add', '-f', ...copied], cwd);
+    // A probe commit runs none of the learner's git hooks and needs none of their git config.
+    git(['-c', 'user.name=team-of-13', '-c', 'user.email=check@team-of-13.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--no-verify', '-m', 'probe'], cwd);
+    return { cwd, project: cwd, call: { kind: 'stop' } };
+  }
+  const input = payload.tool_input;
+  if (payload.tool_name === 'Bash') return { cwd, project: ctx.root, call: { kind: 'tool', tool: 'Bash', command: input.command, workdir: cwd } };
+  return { cwd, project: ctx.root, call: { kind: 'tool', tool: 'Write', path: input.file_path, content: input.content } };
+}
+
+function hermesPayload(project, call) {
+  if (call.kind === 'stop') return { hook_event_name: 'pre_verify', session_id: 'team-of-13-check', cwd: project };
+  const [tool_name, tool_input] =
+    call.tool === 'Bash' ? ['terminal', { command: call.command, workdir: call.workdir }] : ['write_file', { path: call.path, content: call.content }];
+  return { hook_event_name: 'pre_tool_call', tool_name, tool_input, session_id: 'team-of-13-check', cwd: project };
+}
+
+// What Hermes would do with the bridge's answer.
+function hermesOutcome(res, stop) {
+  if (res.error || res.status !== 0) return 'error';
+  try {
+    const j = JSON.parse(res.stdout);
+    if (j?.decision === 'block') return stop ? 'continue' : 'block';
+  } catch {
+    // nothing on stdout: the call runs
+  }
+  return 'allow';
+}
+
+function runHermes(project, call, name) {
+  const res = spawnSync(process.execPath, [path.join(project, BRIDGE), '--hermes'], {
+    cwd: project,
+    input: JSON.stringify(hermesPayload(project, call)),
+    encoding: 'utf8',
+    env: cleanEnv({ TEAM_OF_13_ONLY: name }),
+    timeout: 60000,
+  });
+  return { outcome: hermesOutcome(res, call.kind === 'stop'), detail: res.error?.message || res.stderr?.trim().split('\n')[0] || '' };
+}
+
+function runOpenCode(project, call, version, name) {
+  const res = spawnSync(process.execPath, [OPENCODE_DRIVER, path.join(project, OPENCODE_PLUGIN), project, JSON.stringify(call), version], {
+    cwd: project,
+    encoding: 'utf8',
+    env: cleanEnv({ TEAM_OF_13_ONLY: name }),
+    timeout: 120000,
+  });
+  try {
+    return JSON.parse(res.stdout);
+  } catch {
+    return { outcome: 'error', detail: (res.error?.message || res.stderr || '').trim().split('\n')[0].slice(0, 200) };
+  }
+}
+
+// One probe case through the agent's own path: the bridge for Hermes, the plugin for OpenCode
+// 1.x and 2.x, each in a fresh case so one run's state can't quiet the next.
+function runBridgeAgent(agentKey, name, kind, ctx) {
+  const probe = PROBES[name];
+  const once = (fn) => {
+    const { cwd, project, call } = bridgeCase(probe, kind, ctx);
+    try {
+      return fn(project, call);
+    } finally {
+      if (cwd !== ctx.root) rmSync(cwd, { recursive: true, force: true });
+    }
+  };
+  if (agentKey === 'hermes') return once((project, call) => runHermes(project, call, name));
+  const one = once((project, call) => runOpenCode(project, call, '1', name));
+  const two = once((project, call) => runOpenCode(project, call, '2', name));
+  const detail = [one, two].map((r, i) => (r.outcome === 'error' ? `OpenCode ${i + 1}.x: ${r.detail}` : '')).filter(Boolean).join('; ');
+  return { outcome: one.outcome === two.outcome ? one.outcome : 'mixed', detail, versions: { '1.x': one.outcome, '2.x': two.outcome } };
+}
+
+const BRIDGE_AGENTS = {
+  opencode: { label: 'OpenCode', group: 'opencode', prefix: 'opencode-', via: `${OPENCODE_PLUGIN} and ${BRIDGE}` },
+  hermes: { label: 'Hermes', group: 'hermes', prefix: 'hermes-', via: BRIDGE },
+};
+
+function checkBridgeHook(name, agentKey, claudeRegs, ctx, add) {
+  const agent = BRIDGE_AGENTS[agentKey];
+  const probe = PROBES[name];
+  if (!probe) return; // the Claude Code section already notes a hook with no built-in test
+  const id = (kind) => `${agent.prefix}hook-probe-${kind}:${name}`;
+  const tool = probe.tool.claude;
+  const registered = claudeRegs.some((r) => r.name === name && r.event === probe.event && (tool === null || matcherCovers(r.matcher, tool)));
+  const noPath = !ctx.bridge || (agentKey === 'opencode' && !ctx.plugin);
+  const blocked =
+    noPath || !ctx.present(name) || !registered
+      ? `Not run: ${agent.label} runs ${name} through ${agent.via}, so fix ${noPath ? 'those files' : `${name} and its ${SETTINGS} registration`} above first.`
+      : probe.needs?.(ctx);
+  if (blocked) {
+    add(agent.group, id('bad'), `${name} ${probe.badLabel}`, false, blocked);
+    add(agent.group, id('good'), `${name} ${probe.goodLabel}`, false, blocked);
+    return;
+  }
+  for (const [kind, label, fix, want] of [
+    ['bad', probe.badLabel, probe.badFix, probe.expect],
+    ['good', probe.goodLabel, probe.goodFix, ['allow']],
+  ]) {
+    const got = runBridgeAgent(agentKey, name, kind, ctx);
+    const errFix = got.outcome === 'error' ? ` The ${agent.label} path failed before the hook answered${got.detail ? `: ${got.detail}` : '.'}` : '';
+    const versions = got.versions ? ` (${Object.entries(got.versions).map(([v, o]) => `${v}: ${o}`).join(', ')})` : '';
+    add(agent.group, id(kind), `${name} ${label}`, want.includes(got.outcome), fix + errFix + versions, { outcome: got.outcome });
+  }
+}
+
 // ---------- the learner's own work ----------
 
 function ownMemories(root, indexText) {
@@ -431,8 +559,9 @@ export function check(root) {
       : `Fix the JSON in ${SETTINGS} (${settings.error}).`,
   );
 
-  // Codex is checked when the repo has either of its files.
+  // Codex is checked when the repo has either of its files, OpenCode when it has its config or folder.
   const codexInUse = existsSync(path.join(root, 'AGENTS.md')) || existsSync(path.join(root, CODEX_HOOKS));
+  const opencodeInUse = existsSync(path.join(root, OPENCODE_CONFIG)) || existsSync(path.join(root, '.opencode'));
 
   // The guardrails themselves have to be on the protected list, or the agent can edit them away.
   const protectedPatterns = claudeText ? protectedPatternsIn(claudeText) : [];
@@ -442,6 +571,8 @@ export function check(root) {
       SETTINGS,
       ...named.map((n) => `${HOOKS_DIR}/${n}`),
       ...(codexInUse ? ['AGENTS.md', CODEX_HOOKS] : []),
+      ...(opencodeInUse ? [OPENCODE_CONFIG, OPENCODE_PLUGIN] : []),
+      ...(existsSync(path.join(root, BRIDGE)) ? [BRIDGE] : []),
     ];
     const open = guardrails.filter((g) => !isProtected(g, protectedPatterns));
     add(
@@ -457,7 +588,13 @@ export function check(root) {
   }
 
   // each hook named in CLAUDE.md, for Claude Code
-  const ctx = { root, protectedPatterns, present: (name) => existsSync(path.join(root, HOOKS_DIR, name)) };
+  const ctx = {
+    root,
+    protectedPatterns,
+    present: (name) => existsSync(path.join(root, HOOKS_DIR, name)),
+    bridge: existsSync(path.join(root, BRIDGE)),
+    plugin: existsSync(path.join(root, OPENCODE_PLUGIN)),
+  };
   const claudeRegs = registrations(settings.value);
   for (const name of named) {
     add('kit', `hook-file:${name}`, `${HOOKS_DIR}/${name} exists`, ctx.present(name), `Create ${HOOKS_DIR}/${name}, or run \`${CMD} init\` to restore it.`);
@@ -483,6 +620,13 @@ export function check(root) {
   const decisionsPath = path.join(root, 'DECISIONS.md');
   const decisionsText = existsSync(decisionsPath) ? read(decisionsPath) : null;
   add('kit', 'decisions-log', 'DECISIONS.md exists', decisionsText !== null, `Run \`${CMD} init\`, or create DECISIONS.md with your newest decision at the top.`);
+  add(
+    'kit',
+    'morning-job',
+    `${MORNING} exists (the morning job)`,
+    existsSync(path.join(root, MORNING)),
+    `Run \`${CMD} init\` to add it, or write ${MORNING} yourself: the job the way you'd tell a person, what to read and what to write.`,
+  );
 
   // Codex
   if (!codexInUse) {
@@ -493,11 +637,11 @@ export function check(root) {
     add(
       'codex',
       'agents-md',
-      'AGENTS.md exists and sends Codex to CLAUDE.md',
+      'AGENTS.md exists and sends the agent to CLAUDE.md',
       agentsText !== null && /CLAUDE\.md/.test(agentsText),
       agentsText === null
-        ? `Codex reads AGENTS.md, not CLAUDE.md. Run \`${CMD} init\` to restore it.`
-        : 'Codex reads AGENTS.md, not CLAUDE.md. Tell it to read CLAUDE.md and follow every rule in it, so both agents follow one list.',
+        ? `Codex and Hermes read AGENTS.md, not CLAUDE.md. Run \`${CMD} init\` to restore it.`
+        : 'Codex and Hermes read AGENTS.md, not CLAUDE.md. Tell them to read CLAUDE.md and follow every rule in it, so every agent follows one list.',
     );
     const codex = readJson(path.join(root, CODEX_HOOKS));
     add(
@@ -511,6 +655,61 @@ export function check(root) {
     );
     const codexRegs = registrations(codex.value);
     for (const name of named) checkHook(name, 'codex', codexRegs, ctx, add, note);
+  }
+
+  // OpenCode, when the repo has its config or its folder
+  if (!opencodeInUse) {
+    note('opencode', 'opencode-skipped', `No ${OPENCODE_CONFIG} or .opencode/, so OpenCode was not checked`, `Run \`${CMD} init\` to add them if you use OpenCode.`);
+  } else {
+    const oc = readJson(path.join(root, OPENCODE_CONFIG));
+    const cfg = oc.value && typeof oc.value === 'object' ? oc.value : {};
+    add(
+      'opencode',
+      'opencode-config',
+      `${OPENCODE_CONFIG} exists and is valid JSON`,
+      oc.error === null,
+      oc.error === 'missing' ? `Run \`${CMD} init\` to restore it.` : `Fix the JSON in ${OPENCODE_CONFIG} (${oc.error}).`,
+    );
+    const instructions = Array.isArray(cfg.instructions) ? cfg.instructions.map(String) : [];
+    add(
+      'opencode',
+      'opencode-rules',
+      `${OPENCODE_CONFIG} loads CLAUDE.md`,
+      instructions.some((i) => i.replace(/^\.\//, '') === 'CLAUDE.md'),
+      `OpenCode reads AGENTS.md, which only points at CLAUDE.md. Add "instructions": ["CLAUDE.md", "memory/MEMORY.md"] to ${OPENCODE_CONFIG} so the rules load every session.`,
+    );
+    add(
+      'opencode',
+      'opencode-both-versions',
+      `${OPENCODE_CONFIG} works in OpenCode 1.x and 2.x`,
+      !('permissions' in cfg),
+      `OpenCode 1.x refuses to start when ${OPENCODE_CONFIG} has a "permissions" list. Use the 1.x "permission" object instead; 2.x converts it.`,
+    );
+    const perm = cfg.permission && typeof cfg.permission === 'object' ? cfg.permission : {};
+    const denies = (rule, key) => rule === 'deny' || (rule && typeof rule === 'object' && rule[key] === 'deny');
+    add(
+      'opencode',
+      'opencode-private',
+      `${OPENCODE_CONFIG} keeps .env files and folders outside the repo away from the model`,
+      denies(perm.read, '*.env') && denies(perm.external_directory, '*'),
+      `Add "permission": {"read": {"*": "allow", "*.env": "deny", "*.env.*": "deny"}, "external_directory": "deny"} to ${OPENCODE_CONFIG}. OpenCode 2.x lets the model read any folder on the computer by default, and --auto approves a .env read.`,
+    );
+    add('opencode', 'opencode-plugin', `${OPENCODE_PLUGIN} exists`, ctx.plugin, `OpenCode runs the hooks through this plugin. Run \`${CMD} init\` to restore it.`);
+    add('opencode', 'opencode-bridge', `${BRIDGE} exists`, ctx.bridge, `The plugin hands each tool call to it. Run \`${CMD} init\` to restore it.`);
+    for (const name of named) checkBridgeHook(name, 'opencode', claudeRegs, ctx, add);
+  }
+
+  // Hermes keeps its hooks in its own config.yaml, so the checker tests the bridge Hermes calls.
+  if (!ctx.bridge) {
+    note('hermes', 'hermes-skipped', `No ${BRIDGE}, so Hermes was not checked`, `Run \`${CMD} init\` to add it if you use Hermes.`);
+  } else {
+    for (const name of named) checkBridgeHook(name, 'hermes', claudeRegs, ctx, add);
+    note(
+      'hermes',
+      'hermes-config',
+      'Hermes reads hooks from its own config.yaml, not from this repo',
+      `Run \`${CMD} hermes\` once for the lines to add and the command that approves them. Hermes skips a hook nobody approved without saying so.`,
+    );
   }
 
   // the learner's own work: a fresh init passes none of these
@@ -557,7 +756,10 @@ export function check(root) {
     'memory/MEMORY.md',
     ...usable.map((m) => `memory/${m.file}`),
     'DECISIONS.md',
+    MORNING,
     ...(codexInUse ? ['AGENTS.md', CODEX_HOOKS] : []),
+    ...(opencodeInUse ? [OPENCODE_CONFIG, OPENCODE_PLUGIN, '.opencode/agents/morning.md'] : []),
+    BRIDGE,
   ].filter((p) => existsSync(path.join(root, p)));
   const state = commitState(root, kitFiles);
   let commitFix;

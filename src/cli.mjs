@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { CHECKED_ROLES, CMD, check, formatCheck, ROLES } from './check.mjs';
+import { hermesSetup } from './hermes.mjs';
 import { formatInit, init } from './init.mjs';
 import { repoRoot } from './util.mjs';
 
@@ -9,6 +10,7 @@ const HELP = `team-of-13: the starter kit and checker for running a coding agent
 Usage:
   team-of-13 init [--dir <path>] [--git-hooks]    copy the role 1 kit into the repo (never overwrites)
   team-of-13 check [<role>] [--dir <path>] [--json]  check the repo against a role (default 1)
+  team-of-13 hermes [--dir <path>]                 print the lines that run this repo's hooks in Hermes
   team-of-13 --help | --version
 
 init and check work on the root of the git repo you are in, or on --dir.
@@ -70,6 +72,12 @@ export function main(argv, { cwd = process.cwd(), stdout = process.stdout, stder
       const result = check(root);
       say(json ? JSON.stringify(result, null, 2) : formatCheck(result));
       return result.passed ? 0 : 1;
+    }
+
+    if (command === 'hermes') {
+      if (rest.length) throw new Error(`unknown argument: ${rest[0]}`);
+      say(hermesSetup(root));
+      return 0;
     }
 
     throw new Error(`unknown command: ${command}`);

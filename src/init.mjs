@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CMD } from './check.mjs';
@@ -16,11 +16,37 @@ export const MANIFEST = [
   ['claude/hooks/block-ai-attribution.mjs', '.claude/hooks/block-ai-attribution.mjs'],
   ['claude/hooks/protect-files.mjs', '.claude/hooks/protect-files.mjs'],
   ['claude/hooks/stop-uncommitted.mjs', '.claude/hooks/stop-uncommitted.mjs'],
+  ['claude/hooks/bridge.mjs', '.claude/hooks/bridge.mjs'],
   ['codex/hooks.json', '.codex/hooks.json'],
+  ['opencode/opencode.json', 'opencode.json'],
+  ['opencode/plugins/team-of-13.js', '.opencode/plugins/team-of-13.js'],
+  ['opencode/agents/morning.md', '.opencode/agents/morning.md'],
+  ['morning.md', 'morning.md'],
   ['memory/MEMORY.md', 'memory/MEMORY.md'],
   ['memory/feedback_full_test_suite_before_commit.md', 'memory/feedback_full_test_suite_before_commit.md'],
   ['DECISIONS.md', 'DECISIONS.md'],
 ];
+
+// What the morning job reads and writes is yours, not the repo's: notes.md holds what you paste
+// in for it, today.md is the summary it writes every morning. Both stay out of git.
+export const IGNORED = ['today.md', 'notes.md'];
+
+// Adds the IGNORED lines .gitignore doesn't have yet. Creates .gitignore if there is none and
+// never changes a line that's already there.
+function ignorePrivate(dir) {
+  const file = path.join(dir, '.gitignore');
+  const had = existsSync(file);
+  const text = had ? readFileSync(file, 'utf8') : '';
+  const bare = (l) => l.trim().replace(/^\//, '').replace(/\/$/, '');
+  const lines = new Set(text.split(/\r?\n/).map(bare));
+  const missing = IGNORED.filter((p) => !lines.has(bare(p)));
+  if (missing.length) {
+    const block = `${text && !text.endsWith('\n') ? '\n' : ''}${text ? '\n' : ''}# The morning job: your notes and its summary stay out of git\n${missing.join('\n')}\n`;
+    if (had) appendFileSync(file, block);
+    else writeFileSync(file, block.replace(/^\n+/, ''));
+  }
+  return { file: '.gitignore', created: !had && missing.length > 0, added: missing };
+}
 
 const GIT_HOOKS = {
   'pre-commit': '#!/bin/sh\n# Installed by team-of-13: refuse a commit that adds a secret.\nexec node "$(git rev-parse --show-toplevel)/.claude/hooks/block-secrets.mjs" --git\n',
@@ -80,13 +106,15 @@ export function init(dir, { gitHooks = false } = {}) {
       }
     }
   }
-  return { dir, wrote, skipped, gitHooks: gitHooks ? gitHookResult : null };
+  return { dir, wrote, skipped, gitignore: ignorePrivate(dir), gitHooks: gitHooks ? gitHookResult : null };
 }
 
 export function formatInit(result) {
   const out = [`team-of-13 init: ${result.dir}`, ''];
   for (const f of result.wrote) out.push(`  wrote    ${f}`);
   for (const f of result.skipped) out.push(`  skipped  ${f} (already exists, left as it was)`);
+  const ig = result.gitignore;
+  if (ig?.added.length) out.push(`  ${ig.created ? 'wrote   ' : 'added   '} ${ig.added.join(' and ')} to .gitignore`);
   if (result.gitHooks) {
     for (const f of result.gitHooks.wrote) out.push(`  wrote    ${f}`);
     for (const f of result.gitHooks.skipped) out.push(`  skipped  ${f} (already exists, left as it was)`);

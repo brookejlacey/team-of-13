@@ -1,8 +1,9 @@
 # Project rules
 
-Claude Code loads this file at the start of every session. One line per rule. Keep it under
-8,000 characters (`npx team-of-13 check 1` measures it): detail goes in `memory/` and the
-reasons behind choices go in `DECISIONS.md`.
+Claude Code and OpenCode load this file at the start of every session, and Codex and Hermes
+read it because `AGENTS.md` sends them here. One line per rule. Keep it under 8,000 characters
+(`npx team-of-13 check 1` measures it): detail goes in `memory/` and the reasons behind choices
+go in `DECISIONS.md`.
 
 ## Start of session
 
@@ -22,7 +23,8 @@ reasons behind choices go in `DECISIONS.md`.
 ## Which rules are enforced
 
 A rule that ends in `Hook:` is enforced by that file in `.claude/hooks/`, registered in
-`.claude/settings.json`. The hook runs on every matching tool call, whether or not the agent
+`.claude/settings.json` (and `.codex/hooks.json`). OpenCode and Hermes run the same hooks through
+`.claude/hooks/bridge.mjs`. The hook runs on every matching tool call, whether or not the agent
 remembers the rule. Every other rule holds only while the agent remembers it. Agents forget
 rules once they scroll out of context. When a remembered rule gets broken twice, write a hook
 for it.
@@ -36,6 +38,8 @@ The rules and the hooks are on this list, so the agent can't edit its own guardr
 - `.claude/settings.json`
 - `.claude/hooks/**`
 - `.codex/hooks.json`
+- `opencode.json`
+- `.opencode/**`
 - `.git/hooks/**`
 - `.env`
 - `.env.local`

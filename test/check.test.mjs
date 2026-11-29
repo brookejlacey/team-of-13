@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import { cli, git, tempDir, tempRepo } from './helpers.mjs';
 
 const SHIPPED = ['block-secrets.mjs', 'block-ai-attribution.mjs', 'protect-files.mjs', 'stop-uncommitted.mjs'];
+const PREFIXES = ['', 'codex-', 'opencode-', 'hermes-'];
+// The bad or good probe of one hook, for every agent the kit sets up.
+const probes = (name, ...kinds) => PREFIXES.flatMap((p) => kinds.map((k) => `${p}hook-probe-${k}:${name}`)).sort();
 const YOURS = ['committed', 'own-decision', 'own-memory', 'own-rule'];
 
 function freshKit() {
@@ -204,13 +207,7 @@ test('taking CLAUDE.md off the protected list fails the guardrail check and the 
   const dir = finishedKit();
   editClaude(dir, (t) => t.replace('- `CLAUDE.md`\n', ''));
   const { failed, result } = runCheck(dir);
-  assert.deepEqual(failed, [
-    'codex-hook-probe-bad:protect-files.mjs',
-    'codex-hook-probe-good:protect-files.mjs',
-    'guardrails-protected',
-    'hook-probe-bad:protect-files.mjs',
-    'hook-probe-good:protect-files.mjs',
-  ]);
+  assert.deepEqual(failed, ['guardrails-protected', ...probes('protect-files.mjs', 'bad', 'good')].sort());
   assert.deepEqual(find(result, 'guardrails-protected').unprotected, ['CLAUDE.md']);
   assert.match(find(result, 'hook-probe-bad:protect-files.mjs').fix, /CLAUDE\.md is not under/);
 });
@@ -220,37 +217,29 @@ test('taking .codex/hooks.json or the hooks folder off the list fails the guardr
   editClaude(dir, (t) => t.replace('- `.codex/hooks.json`\n', '').replace('- `.claude/hooks/**`\n', ''));
   const { failed, result } = runCheck(dir);
   assert.deepEqual(failed, ['guardrails-protected']);
-  assert.deepEqual(find(result, 'guardrails-protected').unprotected, [...SHIPPED.map((n) => `.claude/hooks/${n}`), '.codex/hooks.json']);
+  assert.deepEqual(find(result, 'guardrails-protected').unprotected, [
+    ...SHIPPED.map((n) => `.claude/hooks/${n}`),
+    '.codex/hooks.json',
+    '.claude/hooks/bridge.mjs',
+  ]);
 });
 
 test('removing the protected files section fails the guardrail check and the protect-files probes', () => {
   const dir = finishedKit();
   editClaude(dir, (t) => t.replace(/## Protected files[\s\S]*$/, ''));
   const { failed, result } = runCheck(dir);
-  assert.deepEqual(failed, [
-    'codex-hook-probe-bad:protect-files.mjs',
-    'codex-hook-probe-good:protect-files.mjs',
-    'guardrails-protected',
-    'hook-probe-bad:protect-files.mjs',
-    'hook-probe-good:protect-files.mjs',
-  ]);
+  assert.deepEqual(failed, ['guardrails-protected', ...probes('protect-files.mjs', 'bad', 'good')].sort());
   assert.match(find(result, 'guardrails-protected').fix, /Protected files/);
 });
 
 // ---------- the hooks ----------
 
-test('a deleted hook file fails its file check and its probes for both agents', () => {
+test('a deleted hook file fails its file check and its probes for every agent', () => {
   const dir = finishedKit();
   rmSync(hookPath(dir, 'block-secrets.mjs'));
   const { res, failed } = runCheck(dir);
   assert.equal(res.status, 1);
-  assert.deepEqual(failed, [
-    'codex-hook-probe-bad:block-secrets.mjs',
-    'codex-hook-probe-good:block-secrets.mjs',
-    'hook-file:block-secrets.mjs',
-    'hook-probe-bad:block-secrets.mjs',
-    'hook-probe-good:block-secrets.mjs',
-  ]);
+  assert.deepEqual(failed, ['hook-file:block-secrets.mjs', ...probes('block-secrets.mjs', 'bad', 'good')].sort());
 });
 
 test('an unregistered hook fails its registration check', () => {
@@ -295,19 +284,19 @@ test('settings.json that is not valid JSON fails', () => {
 });
 
 for (const name of ['block-secrets.mjs', 'block-ai-attribution.mjs', 'protect-files.mjs']) {
-  test(`${name} made to always allow fails its blocking probe for both agents, and nothing else`, () => {
+  test(`${name} made to always allow fails its blocking probe for every agent, and nothing else`, () => {
     const dir = finishedKit();
     writeFileSync(hookPath(dir, name), 'process.exit(0);\n');
     const { res, failed } = runCheck(dir);
     assert.equal(res.status, 1);
-    assert.deepEqual(failed, [`codex-hook-probe-bad:${name}`, `hook-probe-bad:${name}`]);
+    assert.deepEqual(failed, probes(name, 'bad'));
   });
 
-  test(`${name} made to always block fails its clean probe for both agents, and nothing else`, () => {
+  test(`${name} made to always block fails its clean probe for every agent, and nothing else`, () => {
     const dir = finishedKit();
     writeFileSync(hookPath(dir, name), 'process.stderr.write("no");\nprocess.exit(2);\n');
     const { failed } = runCheck(dir);
-    assert.deepEqual(failed, [`codex-hook-probe-good:${name}`, `hook-probe-good:${name}`]);
+    assert.deepEqual(failed, probes(name, 'good'));
   });
 }
 
@@ -339,11 +328,11 @@ test('a hook that denies through JSON output counts as blocking', () => {
   assert.deepEqual(failed, []);
 });
 
-test('a silent stop hook fails its probe for both agents', () => {
+test('a silent stop hook fails its probe for every agent', () => {
   const dir = finishedKit();
   writeFileSync(hookPath(dir, 'stop-uncommitted.mjs'), 'process.exit(0);\n');
   const { failed } = runCheck(dir);
-  assert.deepEqual(failed, ['codex-hook-probe-bad:stop-uncommitted.mjs', 'hook-probe-bad:stop-uncommitted.mjs']);
+  assert.deepEqual(failed, probes('stop-uncommitted.mjs', 'bad'));
 });
 
 test('a hook named in CLAUDE.md that the checker has no test for is a note, not a pass', () => {
@@ -449,4 +438,85 @@ test('init prints the steps that make the kit yours', () => {
   const res = cli(['init'], dir);
   assert.match(res.stdout, /Next, make it yours:\n {2}1\. Add one rule/);
   assert.match(res.stdout, /4\. Commit it all, then run: npx team-of-13 check 1\n$/);
+});
+
+// ---------- OpenCode ----------
+
+const opencodePath = (dir) => path.join(dir, 'opencode.json');
+const pluginPath = (dir) => path.join(dir, '.opencode', 'plugins', 'team-of-13.js');
+
+test('a finished kit passes the OpenCode and Hermes probes, with a note that Hermes keeps its own config', () => {
+  const dir = finishedKit();
+  const { result } = runCheck(dir, { commit: false });
+  for (const prefix of ['opencode-', 'hermes-']) {
+    for (const name of SHIPPED) {
+      for (const kind of ['bad', 'good']) assert.equal(find(result, `${prefix}hook-probe-${kind}:${name}`)?.status, 'pass', `${prefix}${kind}:${name}`);
+    }
+  }
+  assert.equal(find(result, 'hermes-config').status, 'note');
+  assert.equal(find(result, 'morning-job').status, 'pass');
+});
+
+test('opencode.json that skips CLAUDE.md, uses the 2.x permissions list or lets the model read .env fails the matching check', () => {
+  const dir = finishedKit();
+  const s = readJson(opencodePath(dir));
+  writeJson(opencodePath(dir), { ...s, instructions: ['memory/MEMORY.md'] });
+  assert.deepEqual(runCheck(dir).failed, ['opencode-rules']);
+  writeJson(opencodePath(dir), { ...s, permissions: [{ action: 'read', resource: '*', effect: 'allow' }] });
+  assert.deepEqual(runCheck(dir).failed, ['opencode-both-versions']);
+  writeJson(opencodePath(dir), { ...s, permission: { read: 'allow' } });
+  const { failed, result } = runCheck(dir);
+  assert.deepEqual(failed, ['opencode-private']);
+  assert.match(find(result, 'opencode-private').fix, /external_directory/);
+});
+
+test('a missing plugin fails its file check and every OpenCode probe, and leaves Hermes alone', () => {
+  const dir = finishedKit();
+  rmSync(pluginPath(dir));
+  const { failed, result } = runCheck(dir);
+  assert.ok(failed.includes('opencode-plugin'));
+  assert.ok(failed.every((id) => id.startsWith('opencode-')), failed.join(', '));
+  assert.match(find(result, 'opencode-hook-probe-bad:protect-files.mjs').fix, /Not run/);
+});
+
+test('a plugin that never stops a call fails the OpenCode blocking probes and says which version let it through', () => {
+  const dir = finishedKit();
+  writeFileSync(pluginPath(dir), "export default { id: 'x', server: async () => ({}), async setup() {} };\n");
+  const { failed, result } = runCheck(dir);
+  const bad = SHIPPED.map((n) => `opencode-hook-probe-bad:${n}`).sort();
+  assert.deepEqual(failed, bad);
+  assert.match(find(result, 'opencode-hook-probe-bad:protect-files.mjs').fix, /1\.x: allow, 2\.x: allow/);
+});
+
+test('a plugin written only for OpenCode 2.x fails, because 1.x loads nothing', () => {
+  const dir = finishedKit();
+  const src = readFileSync(pluginPath(dir), 'utf8').replace(/\n {2}\/\/ OpenCode 1\.x\n {2}server:/, '\n  // OpenCode 1.x\n  serverOff:');
+  writeFileSync(pluginPath(dir), src);
+  const { failed, result } = runCheck(dir);
+  assert.ok(failed.includes('opencode-hook-probe-bad:protect-files.mjs'));
+  assert.equal(find(result, 'opencode-hook-probe-bad:protect-files.mjs').outcome, 'mixed');
+  assert.match(find(result, 'opencode-hook-probe-bad:protect-files.mjs').fix, /1\.x: error/);
+});
+
+test('a repo without opencode.json or .opencode/ skips OpenCode with a note; without bridge.mjs it skips Hermes too', () => {
+  const dir = finishedKit();
+  rmSync(opencodePath(dir));
+  rmSync(path.join(dir, '.opencode'), { recursive: true });
+  let { failed, result } = runCheck(dir);
+  assert.deepEqual(failed, []);
+  assert.equal(find(result, 'opencode-skipped').status, 'note');
+  assert.ok(!result.checks.some((c) => c.id.startsWith('opencode-hook')));
+
+  rmSync(hookPath(dir, 'bridge.mjs'));
+  ({ failed, result } = runCheck(dir));
+  assert.deepEqual(failed, []);
+  assert.equal(find(result, 'hermes-skipped').status, 'note');
+});
+
+test('a missing morning.md fails the morning job check and nothing else', () => {
+  const dir = finishedKit();
+  rmSync(path.join(dir, 'morning.md'));
+  const { failed, result } = runCheck(dir);
+  assert.deepEqual(failed, ['morning-job']);
+  assert.match(find(result, 'morning-job').fix, /the way you'd tell a person/);
 });

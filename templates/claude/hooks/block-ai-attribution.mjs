@@ -32,9 +32,12 @@ const SIGNS = [
 
 const COMMIT = /\bgit(?:\s+-C\s+\S+|\s+-c\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+commit\b/;
 
+// A message typed on one line with \n escapes in it ("Fix it\nCo-authored-by: ...") still
+// credits the tool in the commit, so each escape counts as a line break.
 function findSign(message) {
+  const text = message.replace(/(?:\\r)?\\n/g, '\n');
   for (const [label, re] of SIGNS) {
-    const m = message.match(re);
+    const m = text.match(re);
     if (m) return `${label}: "${m[0].trim().slice(0, 60)}"`;
   }
   return null;
