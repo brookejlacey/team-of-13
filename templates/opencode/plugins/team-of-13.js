@@ -34,7 +34,7 @@ const rootOf = (...dirs) => dirs.find((d) => d && existsSync(path.join(d, '.clau
 function bridge(root, payload) {
   const script = path.join(root, '.claude', 'hooks', 'bridge.mjs');
   if (!existsSync(script)) {
-    return { decision: 'block', reason: `The team-of-13 hooks can't run: ${script} is missing. Run \`npx team-of-13 init\` to restore it.` };
+    return { decision: 'block', reason: `The team-of-13 hooks can't run: ${script} is missing. Run \`npx @brookelacey/team-of-13 init\` to restore it.` };
   }
   const res = spawnSync('node', [script, '--opencode'], {
     cwd: root,

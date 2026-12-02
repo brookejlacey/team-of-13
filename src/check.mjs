@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, git } from './util.mjs';
 
-export const CMD = 'npx team-of-13';
+export const CMD = 'npx @brookelacey/team-of-13';
 export const ROLES = 13;
 export const CHECKED_ROLES = { 1: 'Chief of staff' };
 export const CLAUDE_MD_BUDGET = 8000;

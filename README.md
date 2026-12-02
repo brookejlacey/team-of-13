@@ -72,7 +72,7 @@ In the root of your repo:
 npx github:brookejlacey/team-of-13 init
 ```
 
-Once the package is on npm, the short form is `npx team-of-13 init`. Every command below works
+Once the package is on npm, the short form is `npx @brookelacey/team-of-13 init`. Every command below works
 with either.
 
 Then make it yours. A fresh `init` fails `check 1` on purpose, because the checker tests what you
@@ -81,14 +81,14 @@ wrote, not what the kit copied:
 1. Add one rule this project needs to `CLAUDE.md`.
 2. Save one correction you gave the agent as a file in `memory/` and link it from `memory/MEMORY.md`.
 3. Write your first decision at the top of `DECISIONS.md`.
-4. Commit it all, then run `npx team-of-13 check 1`.
+4. Commit it all, then run `npx @brookelacey/team-of-13 check 1`.
 
 ## init
 
 ```sh
-npx team-of-13 init               # copy the kit into the root of the repo you're in
-npx team-of-13 init --git-hooks   # also install git pre-commit and commit-msg hooks
-npx team-of-13 init --dir ./app   # copy into another folder
+npx @brookelacey/team-of-13 init               # copy the kit into the root of the repo you're in
+npx @brookelacey/team-of-13 init --git-hooks   # also install git pre-commit and commit-msg hooks
+npx @brookelacey/team-of-13 init --dir ./app   # copy into another folder
 ```
 
 `init` never overwrites. It lists each file it wrote and each file it skipped because it was
@@ -99,8 +99,8 @@ of the template to copy in by hand. It also adds `today.md` and `notes.md` to `.
 ## check
 
 ```sh
-npx team-of-13 check 1
-npx team-of-13 check 1 --json
+npx @brookelacey/team-of-13 check 1
+npx @brookelacey/team-of-13 check 1 --json
 ```
 
 It inspects the repo and prints a pass or fail line for each check, with the fix under each
@@ -279,7 +279,7 @@ model:
 repo:
 
 ```sh
-npx team-of-13 hermes
+npx @brookelacey/team-of-13 hermes
 ```
 
 It prints the lines to add to `~/.hermes/config.yaml` with the full paths filled in, plus the one
@@ -396,7 +396,7 @@ https://developers.openai.com/codex/hooks.
    rule line with `` Hook: `your-hook.mjs` ``.
 3. Test it the way the checker does: give it a case it must block and a case it must allow. A
    hook you have never seen block proves nothing.
-4. Run `npx team-of-13 check 1`.
+4. Run `npx @brookelacey/team-of-13 check 1`.
 
 To let the agent edit a protected file, take it off the list in `CLAUDE.md` yourself first. The
 rules, the hooks folder and both hook configs are on the list by default so the agent can't

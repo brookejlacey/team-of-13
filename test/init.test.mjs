@@ -103,5 +103,5 @@ test('hermes prints config lines that point at this repo, and the approval step'
   assert.match(res.stdout, /hermes --accept-hooks chat -q "Say ok" -Q/);
   assert.doesNotMatch(res.stdout, /is missing/);
   const bare = tempRepo();
-  assert.match(cli(['hermes'], bare).stdout, /bridge\.mjs is missing\. Run `npx team-of-13 init` first\./);
+  assert.match(cli(['hermes'], bare).stdout, /bridge\.mjs is missing\. Run `npx @brookelacey\/team-of-13 init` first\./);
 });

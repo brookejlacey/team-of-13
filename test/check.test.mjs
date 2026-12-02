@@ -414,7 +414,7 @@ test('roles without checks say so and exit 2; check with no role checks role 1',
   const dir = tempRepo();
   const res = cli(['check', '2'], dir);
   assert.equal(res.status, 2);
-  assert.match(res.stdout, /^Role 2 has no checks yet\. Role 1 \(Chief of staff\) does: npx team-of-13 check 1\n$/);
+  assert.match(res.stdout, /^Role 2 has no checks yet\. Role 1 \(Chief of staff\) does: npx @brookelacey\/team-of-13 check 1\n$/);
   const j = cli(['check', '13', '--json'], dir);
   assert.equal(j.status, 2);
   assert.deepEqual(JSON.parse(j.stdout).role, 13);
@@ -437,7 +437,7 @@ test('init prints the steps that make the kit yours', () => {
   mkdirSync(path.join(dir, 'src'));
   const res = cli(['init'], dir);
   assert.match(res.stdout, /Next, make it yours:\n {2}1\. Add one rule/);
-  assert.match(res.stdout, /4\. Commit it all, then run: npx team-of-13 check 1\n$/);
+  assert.match(res.stdout, /4\. Commit it all, then run: npx @brookelacey\/team-of-13 check 1\n$/);
 });
 
 // ---------- OpenCode ----------

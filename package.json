@@ -1,5 +1,5 @@
 {
-  "name": "team-of-13",
+  "name": "@brookelacey/team-of-13",
   "version": "0.2.0",
   "description": "Free starter kit and checker for running Claude Code, Codex, OpenCode or Hermes Agent as a team of 13 roles. Role 1: the rules, memory, hooks and morning job that keep a coding agent on your rules.",
   "type": "module",

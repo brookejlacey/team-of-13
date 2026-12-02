@@ -11,7 +11,7 @@
 //             node .claude/hooks/bridge.mjs --opencode
 //   Hermes:   a shell hook in Hermes's own config.yaml calls
 //             node .claude/hooks/bridge.mjs --hermes
-//             (`npx team-of-13 hermes` prints the lines to add)
+//             (`npx @brookelacey/team-of-13 hermes` prints the lines to add)
 //
 // Tool calls it checks, by the Claude Code name the hooks see:
 //   Bash   OpenCode bash or shell, Hermes terminal
