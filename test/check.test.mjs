@@ -437,7 +437,14 @@ test('init prints the steps that make the kit yours', () => {
   mkdirSync(path.join(dir, 'src'));
   const res = cli(['init'], dir);
   assert.match(res.stdout, /Next, make it yours:\n {2}1\. Add one rule/);
-  assert.match(res.stdout, /4\. Commit it all, then run: npx @brookelacey\/team-of-13 check 1\n$/);
+  assert.match(res.stdout, /4\. Commit it all, then run: npx @brookelacey\/team-of-13 check 1\n\n/);
+  assert.ok(
+    res.stdout.endsWith(
+      "\nThe written step-by-step for each role goes out free on Brooke's Substack: " +
+        'https://brookejlacey.substack.com/?utm_source=github&utm_medium=kit&utm_campaign=kit-setup\n',
+    ),
+    res.stdout,
+  );
 });
 
 // ---------- OpenCode ----------

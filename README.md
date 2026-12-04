@@ -23,6 +23,8 @@ whether the role landed. Role 1 is here today.
 
 Made by [Brooke J. Lacey](https://brookejlacey.com). MIT licensed.
 
+The written step-by-step for each role goes out free on [her Substack](https://brookejlacey.substack.com/?utm_source=github&utm_medium=kit&utm_campaign=kit-readme).
+
 ## Role 1: Chief of staff
 
 Role 1 is the system that keeps the agent on your rules:

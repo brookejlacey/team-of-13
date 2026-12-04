@@ -29,6 +29,9 @@ export const MANIFEST = [
 
 // What the morning job reads and writes is yours, not the repo's: notes.md holds what you paste
 // in for it, today.md is the summary it writes every morning. Both stay out of git.
+// Where the written step-by-step for each role goes out. Tagged so the kit's readers can be counted.
+export const SUBSTACK = 'https://brookejlacey.substack.com/?utm_source=github&utm_medium=kit&utm_campaign=kit-setup';
+
 export const IGNORED = ['today.md', 'notes.md'];
 
 // Adds the IGNORED lines .gitignore doesn't have yet. Creates .gitignore if there is none and
@@ -142,6 +145,8 @@ export function formatInit(result) {
     '  2. Save one correction you gave the agent in memory/ and link it from memory/MEMORY.md.',
     '  3. Write your first decision at the top of DECISIONS.md.',
     `  4. Commit it all, then run: ${CMD} check 1`,
+    '',
+    `The written step-by-step for each role goes out free on Brooke's Substack: ${SUBSTACK}`,
   );
   return out.join('\n');
 }
