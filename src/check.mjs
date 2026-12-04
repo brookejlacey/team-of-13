@@ -694,6 +694,14 @@ export function check(root) {
       denies(perm.read, '*.env') && denies(perm.external_directory, '*'),
       `Add "permission": {"read": {"*": "allow", "*.env": "deny", "*.env.*": "deny"}, "external_directory": "deny"} to ${OPENCODE_CONFIG}. OpenCode 2.x lets the model read any folder on the computer by default, and --auto approves a .env read.`,
     );
+    if (!cfg.model || !cfg.small_model) {
+      note(
+        'opencode',
+        'opencode-model',
+        `${OPENCODE_CONFIG} doesn't name both models, so OpenCode picks one for you`,
+        `OpenCode's own pick can be a free model that keeps what you send. Set "model" and "small_model" in ${OPENCODE_CONFIG} to a free model that https://opencode.ai/docs/console/models says keeps nothing.`,
+      );
+    }
     add('opencode', 'opencode-plugin', `${OPENCODE_PLUGIN} exists`, ctx.plugin, `OpenCode runs the hooks through this plugin. Run \`${CMD} init\` to restore it.`);
     add('opencode', 'opencode-bridge', `${BRIDGE} exists`, ctx.bridge, `The plugin hands each tool call to it. Run \`${CMD} init\` to restore it.`);
     for (const name of named) checkBridgeHook(name, 'opencode', claudeRegs, ctx, add);

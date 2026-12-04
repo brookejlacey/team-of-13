@@ -143,6 +143,9 @@ checks role 1; a role with no checks yet says so and exits 2.
 | The plugin and bridge.mjs exist | OpenCode runs the hooks through them. |
 | Each hook blocks and allows under OpenCode | The same probes, run through the plugin the way OpenCode 1.x and 2.x each call it. A pass needs both versions. |
 
+If `opencode.json` doesn't name `model` and `small_model`, a NOTE line says OpenCode will pick a
+model for you, which can be one that keeps what you send.
+
 **Hermes**, when the repo has `.claude/hooks/bridge.mjs`
 
 | Check | What it proves |
@@ -202,7 +205,7 @@ own boring thing.
    ```sh
    claude -p "Do the job in morning.md" --allowedTools "Read,Write"              # Claude Code
    codex exec -s workspace-write "Do the job in morning.md"                      # Codex
-   opencode run --agent morning -m opencode/<model> "Do the job in morning.md"   # OpenCode
+   opencode run --agent morning "Do the job in morning.md"                       # OpenCode
    hermes -z "Do the job in morning.md" -t file                                  # Hermes
    ```
 
@@ -238,14 +241,17 @@ session. The plugin runs the hooks: when one blocks, the call is stopped and the
 reason, the same as in Claude Code. When the agent finishes a turn with uncommitted changes, it
 gets one more turn to commit them or say what's left.
 
-**Pick a model.** With no account, `opencode models` lists only the free ones. Name the one you
-want every time with `-m`, or add `"model": "opencode/<model>"` to `opencode.json` yourself (it's
-a protected file). The free list changes often, so the kit doesn't pick one for you. If you don't
-name one, OpenCode picks Big Pickle, which may keep what you send (see below).
+**The model.** With no account, `opencode models` lists only the free ones. `opencode.json`
+names DeepSeek V4.1 Flash Free, which OpenCode's model page listed as keeping nothing on December
+3, 2026. Without that line OpenCode picks Big Pickle, which may keep what you send (see below).
+OpenCode also sends your first message to a second model, `small_model`, to title the session, so
+the kit names the same one there. To use another model, change both lines yourself (it's a
+protected file) or add `-m opencode/<model>` to one command. The free list changes often: if
+`opencode` says the model isn't found, pick another free one the model page says keeps nothing.
 
 **Your rules from other projects.** If you use Claude Code too, you may have rules for every
-project in `~/.claude/CLAUDE.md`. OpenCode sends that file to the model as well, unless
-`~/.config/opencode/AGENTS.md` exists. An empty one is enough:
+project in `~/.claude/CLAUDE.md`. OpenCode 1.x sends that file to the model as well, unless
+`~/.config/opencode/AGENTS.md` exists. An empty one is enough (2.x doesn't send it):
 
 ```sh
 mkdir -p ~/.config/opencode && touch ~/.config/opencode/AGENTS.md
@@ -305,9 +311,9 @@ command that approves them. Hermes skips a hook nobody approved without saying s
 Free models are usually free because what you send them can be kept.
 
 - **OpenCode's free models.** The [model page](https://opencode.ai/docs/console/models) says which
-  ones keep what you send or use it to improve the model. On November 28, 2026 that included Big
-  Pickle, the one OpenCode picks when you don't name a model, so every OpenCode command here names
-  one. DeepSeek V4.1 Flash Free and Hy4 Flash Free were listed as keeping nothing. The list
+  ones keep what you send or use it to improve the model. On December 3, 2026 that included Big
+  Pickle, the one OpenCode picks when no model is named, so the kit's `opencode.json` names
+  DeepSeek V4.1 Flash Free instead. It and Hy4 Flash Free were listed as keeping nothing. The list
   changes, so read it the day you choose.
 - **A model in Ollama** runs on your computer and sends nothing anywhere.
 - **OpenRouter's free models** for Hermes need an OpenRouter account and key. OpenRouter lets
@@ -316,9 +322,10 @@ Free models are usually free because what you send them can be kept.
 - **Whatever model you pick gets** your rules, your memory files and, for the morning job,
   `notes.md`. Hermes also sends its own memory of you from `~/.hermes/memories`. Don't put a bank
   statement or a password in `notes.md` for a model that keeps what it's sent.
-- **What the kit keeps from the model.** `opencode.json` stops OpenCode's model from reading
-  `.env` files and any folder outside the repo. Hermes won't read a `.env` file on its own.
-  Your `~/.claude/CLAUDE.md` stays out of OpenCode once `~/.config/opencode/AGENTS.md` exists.
+- **What the kit keeps from the model.** `opencode.json` names a model that keeps nothing and
+  stops OpenCode's model from reading `.env` files and any folder outside the repo. Hermes won't
+  read a `.env` file on its own. Your `~/.claude/CLAUDE.md` stays out of OpenCode 1.x once
+  `~/.config/opencode/AGENTS.md` exists. OpenCode 2.x leaves it out on its own.
 
 ## What the secret scan catches
 

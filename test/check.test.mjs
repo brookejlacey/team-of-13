@@ -470,6 +470,20 @@ test('opencode.json that skips CLAUDE.md, uses the 2.x permissions list or lets 
   assert.match(find(result, 'opencode-private').fix, /external_directory/);
 });
 
+test('the kit names the OpenCode model, and a config that drops it gets a note, not a failure', () => {
+  const dir = finishedKit();
+  const s = readJson(opencodePath(dir));
+  assert.match(s.model, /^opencode\/.+-free$/);
+  assert.equal(s.small_model, s.model);
+  assert.equal(find(runCheck(dir).result, 'opencode-model'), undefined);
+  const { model, ...noModel } = s;
+  writeJson(opencodePath(dir), noModel);
+  const { failed, result } = runCheck(dir);
+  assert.deepEqual(failed, []);
+  assert.equal(find(result, 'opencode-model').status, 'note');
+  assert.match(find(result, 'opencode-model').detail, /keeps nothing/);
+});
+
 test('a missing plugin fails its file check and every OpenCode probe, and leaves Hermes alone', () => {
   const dir = finishedKit();
   rmSync(pluginPath(dir));
