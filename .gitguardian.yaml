@@ -1,0 +1,5 @@
+# test/ holds the fake keys the secret hook's tests prove it blocks. ggshield skips this folder.
+version: 2
+secret:
+  ignored_paths:
+    - 'test/**/*'

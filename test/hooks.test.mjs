@@ -7,8 +7,10 @@ import {
   FAKE_ANON,
   FAKE_ANTHROPIC,
   FAKE_AWS,
+  FAKE_DB_PASSWORD,
   FAKE_DB_URL,
   FAKE_GITHUB,
+  FAKE_LITERAL,
   FAKE_PRIVATE_KEY,
   FAKE_RESEND,
   FAKE_SERVICE_ROLE,
@@ -19,6 +21,7 @@ import {
   GENERATED_LINE,
   bash,
   cli,
+  dbUrl,
   git,
   hook,
   tempDir,
@@ -44,7 +47,7 @@ describe('block-secrets.mjs', () => {
     ['GitHub token', `token=${FAKE_GITHUB}`],
     ['Anthropic key', `ANTHROPIC_API_KEY=${FAKE_ANTHROPIC}`],
     ['private key', FAKE_PRIVATE_KEY],
-    ['hard-coded secret', 'const apiKey = "q8Zr2LmP0xVb7NcT4wYs";'], // secret-scan: allow
+    ['hard-coded secret', `const apiKey = "${FAKE_LITERAL}";`],
     ['Stripe webhook secret', `STRIPE_WEBHOOK_SECRET=${FAKE_STRIPE_WEBHOOK}`],
     ['Stripe test key', `stripe = new Stripe("${FAKE_STRIPE_TEST}")`],
     ['Supabase access token', `SUPABASE_ACCESS_TOKEN=${FAKE_SUPABASE_PAT}`],
@@ -52,7 +55,7 @@ describe('block-secrets.mjs', () => {
     ['Supabase service role key', `SUPABASE_SERVICE_ROLE_KEY=${FAKE_SERVICE_ROLE}`],
     ['Resend key', `RESEND_API_KEY=${FAKE_RESEND}`],
     ['database URL with a password', `DATABASE_URL=${FAKE_DB_URL}`],
-    ['secret assigned to a prefixed name', 'STRIPE_SECRET_KEY = "q8Zr2LmP0xVb7NcT4wYs"'], // secret-scan: allow
+    ['secret assigned to a prefixed name', `STRIPE_SECRET_KEY = "${FAKE_LITERAL}"`],
   ]) {
     test(`blocks a staged ${label}`, () => {
       const dir = repoWith({ 'src/config.js': `// config\n${line}\n` });
@@ -60,7 +63,7 @@ describe('block-secrets.mjs', () => {
       assert.equal(res.status, 2, res.stderr);
       assert.match(res.stderr, /src\/config\.js:2/);
       // the value is never echoed in full
-      for (const value of [FAKE_AWS, FAKE_STRIPE_WEBHOOK, FAKE_SERVICE_ROLE, FAKE_RESEND, 'Sup3rS3cretPw9']) {
+      for (const value of [FAKE_AWS, FAKE_STRIPE_WEBHOOK, FAKE_SERVICE_ROLE, FAKE_RESEND, FAKE_DB_PASSWORD]) {
         assert.ok(!res.stderr.includes(value), value);
       }
     });
@@ -71,9 +74,9 @@ describe('block-secrets.mjs', () => {
       'a.js': [
         `SUPABASE_ANON_KEY=${FAKE_ANON}`,
         `const SUPABASE_PUBLISHABLE_KEY = "${'sb_publishable_' + 'Xy12Ab34Cd56Ef78Gh90Ij'}";`,
-        'DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres',
-        'DATABASE_URL=postgres://app:devpass123@db:5432/app',
-        'DATABASE_URL=postgresql://postgres:[YOUR-PASSWORD]@db.abcdefghijklmnop.supabase.co:5432/postgres',
+        `DATABASE_URL=${dbUrl('postgresql', 'postgres', 'postgres', '127.0.0.1:54322/postgres')}`,
+        `DATABASE_URL=${dbUrl('postgres', 'app', 'devpass123', 'db:5432/app')}`,
+        `DATABASE_URL=${dbUrl('postgresql', 'postgres', '[YOUR-PASSWORD]', 'db.abcdefghijklmnop.supabase.co:5432/postgres')}`,
         'const TOKEN_URL = "https://oauth2.googleapis.com/token";',
         'const tokenizerPath = "models/tokenizer.json";',
         '',

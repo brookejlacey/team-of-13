@@ -25,7 +25,12 @@ export const FAKE_SUPABASE_SECRET = 'sb_' + 'secret_' + 'Zx81kQm2Lp0Rt7Yv5Nc3Bw9
 export const FAKE_SERVICE_ROLE = jwt({ iss: 'supabase', ref: 'abcdefghijklmnop', role: 'service' + '_role' });
 export const FAKE_ANON = jwt({ iss: 'supabase', ref: 'abcdefghijklmnop', role: 'anon' });
 export const FAKE_RESEND = 're_' + 'Ab12Cd34' + '_' + 'Ef56Gh78Ij90Kl12Mn34Op56';
-export const FAKE_DB_URL = 'postgresql://postgres.abcdefghijklmnop:' + 'Sup3rS3cretPw9' + '@aws-0-us-east-1.pooler.supabase.com:6543/postgres';
+// A literal value that reads like a key, and a database URL, both put together at runtime so the
+// file holds no string a secret scanner (GitGuardian, GitHub's) reports.
+export const FAKE_LITERAL = 'q8Zr2LmP0x' + 'Vb7NcT4wYs';
+export const FAKE_DB_PASSWORD = 'Sup3rS3' + 'cretPw9';
+export const dbUrl = (scheme, user, password, rest) => scheme + '://' + user + ':' + password + '@' + rest;
+export const FAKE_DB_URL = dbUrl('postgresql', 'postgres.abcdefghijklmnop', FAKE_DB_PASSWORD, 'aws-0-us-east-1.pooler.supabase.com:6543/postgres');
 
 const made = [];
 
